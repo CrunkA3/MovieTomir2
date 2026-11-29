@@ -43,6 +43,7 @@
       ><span
         >Drag&amp;Drop: neue activities.json / Foto aufs Fenster ziehen</span
       >
+      <span id="photo-status" role="status"></span>
     </div>
     <script>
       window.DATA = [
@@ -27997,8 +27998,23 @@ void main() {
             ph());
         };
         var Ca = new Image();
-        Ca.onload = () => rl(Ca);
-        Ca.src = "tomir.png";
+        var photoStatus = document.getElementById("photo-status");
+        if (location.protocol === "file:") {
+          photoStatus.textContent =
+            "Für das automatische Foto start-video.cmd starten und die angezeigte Adresse öffnen.";
+        } else {
+          Ca.onload = () => {
+            rl(Ca).catch((error) => {
+              console.error("Foto konnte nicht verarbeitet werden:", error);
+              photoStatus.textContent = "Foto konnte nicht verarbeitet werden.";
+            });
+          };
+          Ca.onerror = () => {
+            console.error("tomir.png konnte nicht geladen werden.");
+            photoStatus.textContent = "tomir.png konnte nicht geladen werden.";
+          };
+          Ca.src = "tomir.png";
+        }
         document.getElementById("f").onclick = () =>
           document.getElementById("fi").click();
         document.getElementById("fi").onchange = (i) =>
