@@ -38,7 +38,7 @@
     <div id="c"></div>
     <div id="u">
       <button id="p">▶ Abspielen</button><button id="f">📷 Foto wählen</button
-      ><input id="fi" type="file" accept="image/*" hidden /><button id="r">
+      ><button id="m">🔊 Ton an</button><input id="fi" type="file" accept="image/*" hidden /><button id="r">
         ⏺ Als Video speichern</button
       ><span
         >Drag&amp;Drop: neue activities.json / Foto aufs Fenster ziehen</span
@@ -27949,12 +27949,149 @@ void main() {
             _t("#000", 0, 0, ce, Ln),
             ($t.globalAlpha = 1));
         }
+        var AC = null,
+          musicBus = null,
+          sfxBus = null,
+          recDest = null,
+          muted = !1,
+          evs = [],
+          lastT = 0;
+        const note = (m) => 440 * 2 ** ((m - 69) / 12),
+          tone = (bus, type, f, t0, d, v, f2) => {
+            let o = AC.createOscillator(),
+              g = AC.createGain();
+            ((o.type = type),
+              o.frequency.setValueAtTime(f, t0),
+              f2 && o.frequency.exponentialRampToValueAtTime(f2, t0 + d),
+              g.gain.setValueAtTime(0.0001, t0),
+              g.gain.exponentialRampToValueAtTime(v, t0 + 0.01),
+              g.gain.exponentialRampToValueAtTime(0.0001, t0 + d),
+              o.connect(g),
+              g.connect(bus),
+              o.start(t0),
+              o.stop(t0 + d + 0.05));
+          },
+          noise = (bus, t0, d, v, fr) => {
+            let n = Math.ceil(AC.sampleRate * d),
+              b = AC.createBuffer(1, n, AC.sampleRate),
+              a = b.getChannelData(0);
+            for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1;
+            let o = AC.createBufferSource(),
+              f = AC.createBiquadFilter(),
+              g = AC.createGain();
+            ((o.buffer = b),
+              (f.type = "bandpass"),
+              f.frequency.setValueAtTime(fr, t0),
+              f.frequency.exponentialRampToValueAtTime(fr * 6, t0 + d),
+              g.gain.setValueAtTime(v, t0),
+              g.gain.exponentialRampToValueAtTime(0.0001, t0 + d),
+              o.connect(f),
+              f.connect(g),
+              g.connect(bus),
+              o.start(t0));
+          },
+          sfx = {
+            whoosh: (t, k) => noise(sfxBus, t, 0.6, 0.5, 400),
+            tick: (t, k) =>
+              tone(sfxBus, "square", note(72 + (k % 8) * 2), t, 0.08, 0.15),
+            pin: (t, k) => {
+              (tone(sfxBus, "square", note(76), t, 0.07, 0.18),
+                tone(sfxBus, "square", note(83), t + 0.06, 0.12, 0.18));
+            },
+            blip: (t, k) => tone(sfxBus, "square", 880, t, 0.1, 0.2, 440),
+            fanfare: (t, k) => {
+              [67, 72, 76, 79, 84].forEach((m, i) =>
+                tone(sfxBus, "square", note(m), t + i * 0.12, 0.35, 0.18),
+              );
+              [48, 55, 60].forEach((m) =>
+                tone(sfxBus, "triangle", note(m), t + 0.6, 1.6, 0.25),
+              );
+            },
+          };
+        (() => {
+          let a = (t, n, fn) => {
+              for (let i = 0; i < n; i++) evs.push([t + i * fn[0], fn[1], i]);
+            },
+            st = [0, 12, 25, 35, 45, 61];
+          st.forEach((t) => evs.push([t, "whoosh", 0]));
+          a(0.6, 14, [0.3, "tick"]);
+          a(12.6, 16, [0.3, "tick"]);
+          a(25.6, 16, [0.3, "tick"]);
+          a(35.6, 28, [0.25, "tick"]);
+          a(45.8, 20, [0.35, "pin"]);
+          evs.push([53.5, "fanfare", 0], [61.5, "blip", 0], [62, "blip", 0]);
+          evs.push([62.5, "blip", 0], [66, "fanfare", 0]);
+          evs.sort((x, y) => x[0] - y[0]);
+        })();
+        function startAudio() {
+          AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
+          AC.resume();
+          if (!recDest) {
+            recDest = AC.createMediaStreamDestination();
+            sfxBus = AC.createGain();
+            sfxBus.connect(recDest);
+            sfxBus.connect(AC.destination);
+          }
+          sfxBus.gain.value = muted ? 0 : 1;
+          musicBus && (musicBus.disconnect(), (musicBus = null));
+          musicBus = AC.createGain();
+          musicBus.gain.value = muted ? 0 : 0.5;
+          musicBus.connect(recDest);
+          musicBus.connect(AC.destination);
+          lastT = -1;
+          let t0 = AC.currentTime + 0.1,
+            beat = 60 / 96,
+            ch = [
+              [57, 60, 64],
+              [53, 57, 60],
+              [48, 52, 55],
+              [55, 59, 62],
+            ],
+            lead = [
+              [76, 72, 69, 72],
+              [77, 72, 69, 65],
+              [76, 72, 67, 72],
+              [74, 71, 67, 71],
+            ],
+            bars = Math.ceil(Ra / (beat * 4));
+          for (let b = 0; b < bars; b++) {
+            let c = ch[b % 4],
+              l = lead[b % 4],
+              bt = t0 + b * beat * 4;
+            for (let i = 0; i < 4; i++) {
+              let t = bt + i * beat;
+              (tone(musicBus, "triangle", note(c[0] - 12), t, beat * 0.9, 0.5),
+                noise(musicBus, t + (i % 2 ? 0 : 0), 0.05, i % 2 ? 0.25 : 0.12, i % 2 ? 4000 : 150));
+              for (let j = 0; j < 2; j++)
+                tone(
+                  musicBus,
+                  "square",
+                  note(c[(i * 2 + j) % 3] + 12),
+                  t + (j * beat) / 2,
+                  beat * 0.45,
+                  0.07,
+                );
+              b >= 1 &&
+                tone(musicBus, "square", note(l[i]), t, beat * 0.8, 0.08);
+            }
+          }
+          musicBus.gain.setValueAtTime(muted ? 0 : 0.5, t0 + Ra - 2);
+          musicBus.gain.linearRampToValueAtTime(0.0001, t0 + Ra);
+        }
+        function stepAudio(t) {
+          if (AC && il && t >= lastT) {
+            let now = AC.currentTime + 0.02;
+            for (let e of evs)
+              e[0] > lastT && e[0] <= t && sfx[e[1]](now, e[2]);
+          }
+          lastT = t;
+        }
         var As = 0,
           il = !1,
           fh = 0,
           Ea = null;
         function ph() {
-          ((As = 0), (fh = performance.now()), (il = !0));
+          ((As = 0), (fh = performance.now()), (il = !0), startAudio());
         }
         function mh(i) {
           (il &&
@@ -27966,6 +28103,7 @@ void main() {
                 setTimeout(() => {
                   (Ea.stop(), (Ea = null));
                 }, 800))),
+            stepAudio(As),
             sg(As),
             (Cs.needsUpdate = !0),
             Pa.render(hh, qm),
@@ -27973,6 +28111,12 @@ void main() {
         }
         requestAnimationFrame(mh);
         document.getElementById("p").onclick = ph;
+        document.getElementById("m").onclick = (i) => {
+          muted = !muted;
+          i.target.textContent = muted ? "🔇 Ton aus" : "🔊 Ton an";
+          musicBus && (musicBus.gain.value = muted ? 0 : 0.5);
+          sfxBus && (sfxBus.gain.value = muted ? 0 : 1);
+        };
         document.getElementById("r").onclick = () => {
           let i = [
               "video/mp4;codecs=avc1",
@@ -27980,10 +28124,10 @@ void main() {
               "video/webm",
             ].find((n) => MediaRecorder.isTypeSupported(n)),
             t = [],
-            e = new MediaRecorder(Pa.domElement.captureStream(30), {
+            e = (startAudio(), new MediaRecorder(new MediaStream([...Pa.domElement.captureStream(30).getTracks(), ...recDest.stream.getTracks()]), {
               mimeType: i,
               videoBitsPerSecond: 16e6,
-            });
+            }));
           ((e.ondataavailable = (n) => t.push(n.data)),
             (e.onstop = () => {
               let n = document.createElement("a");
