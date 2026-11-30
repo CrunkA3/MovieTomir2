@@ -27804,10 +27804,11 @@ void main() {
           (qt("1 EVEREST = 8.848 M", 67, 198, "#fff", 7),
             qt(Wi(wa, 0) + " HOEHENMETER", 67, 212, "#ffd166", 8));
         };
+        const mapPinTime = (index, count) => 0.8 + (7 * index) / count;
         $n[5] = (i) => {
           _t("#0b0f1a", 0, 0, ce, Ln);
           let t = Te.length,
-            e = Te.map((r, a) => i - (0.8 + (7 * a) / t));
+            e = Te.map((r, a) => i - mapPinTime(a, t));
           (Rs.forEach(([r, a], o) => {
             e[o] < 0 ||
               ($t.save(),
@@ -27952,6 +27953,7 @@ void main() {
         var AC = null,
           musicBus = null,
           sfxBus = null,
+          muteBus = null,
           recDest = null,
           muted = !1,
           evs = [],
@@ -28018,7 +28020,6 @@ void main() {
           a(12.6, 16, [0.3, "tick"]);
           a(25.6, 16, [0.3, "tick"]);
           a(35.6, 28, [0.25, "tick"]);
-          a(45.8, 20, [0.35, "pin"]);
           evs.push([53.5, "fanfare", 0], [61.5, "blip", 0], [62, "blip", 0]);
           evs.push([62.5, "blip", 0], [66, "fanfare", 0]);
           evs.sort((x, y) => x[0] - y[0]);
@@ -28028,16 +28029,18 @@ void main() {
           AC.resume();
           if (!recDest) {
             recDest = AC.createMediaStreamDestination();
-            sfxBus = AC.createGain();
-            sfxBus.connect(recDest);
-            sfxBus.connect(AC.destination);
+            muteBus = AC.createGain();
+            muteBus.gain.value = muted ? 0 : 1;
+            muteBus.connect(recDest);
+            muteBus.connect(AC.destination);
           }
-          sfxBus.gain.value = muted ? 0 : 1;
+          sfxBus && sfxBus.disconnect();
+          sfxBus = AC.createGain();
+          sfxBus.connect(muteBus);
           musicBus && (musicBus.disconnect(), (musicBus = null));
           musicBus = AC.createGain();
-          musicBus.gain.value = muted ? 0 : 0.5;
-          musicBus.connect(recDest);
-          musicBus.connect(AC.destination);
+          musicBus.gain.value = 0.5;
+          musicBus.connect(muteBus);
           lastT = -1;
           let t0 = AC.currentTime + 0.1,
             beat = 60 / 96,
@@ -28075,14 +28078,20 @@ void main() {
                 tone(musicBus, "square", note(l[i]), t, beat * 0.8, 0.08);
             }
           }
-          musicBus.gain.setValueAtTime(muted ? 0 : 0.5, t0 + Ra - 2);
+          musicBus.gain.setValueAtTime(0.5, t0 + Ra - 2);
           musicBus.gain.linearRampToValueAtTime(0.0001, t0 + Ra);
         }
         function stepAudio(t) {
           if (AC && il && t >= lastT) {
             let now = AC.currentTime + 0.02;
             for (let e of evs)
-              e[0] > lastT && e[0] <= t && sfx[e[1]](now, e[2]);
+              e[0] > lastT && e[0] <= t && t - e[0] <= 0.1 &&
+                sfx[e[1]](now, e[2]);
+            if (t >= nl[4] + 0.8 && lastT < nl[4] + 7.8)
+              for (let i = 0; i < Te.length; i++) {
+                let cue = nl[4] + mapPinTime(i, Te.length);
+                cue > lastT && cue <= t && t - cue <= 0.1 && sfx.pin(now, i);
+              }
           }
           lastT = t;
         }
@@ -28114,8 +28123,7 @@ void main() {
         document.getElementById("m").onclick = (i) => {
           muted = !muted;
           i.target.textContent = muted ? "🔇 Ton aus" : "🔊 Ton an";
-          musicBus && (musicBus.gain.value = muted ? 0 : 0.5);
-          sfxBus && (sfxBus.gain.value = muted ? 0 : 1);
+          muteBus && (muteBus.gain.value = muted ? 0 : 1);
         };
         document.getElementById("r").onclick = () => {
           let i = [
