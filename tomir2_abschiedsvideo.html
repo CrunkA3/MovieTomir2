@@ -27538,6 +27538,8 @@ void main() {
         Ta.forEach((i) => {
           (nl.push(Ra), (Ra += i));
         });
+        const milestoneTime = (count, index) =>
+          0.5 + 6.5 * (1 - Math.cbrt(1 - (index + 1) / count));
         var $n = [];
         $n[0] = (i) => {
           Is("#0b1030");
@@ -27684,7 +27686,7 @@ void main() {
             n = Math.ceil(Math.ceil(t) / 5),
             s = Math.min(22, 86 / Math.max(1, n - 1)),
             r = Math.floor(t * e),
-            a = (l) => 0.5 + 6.5 * (1 - Math.pow(1 - (l + 1) / t, 1 / 3));
+            a = (l) => milestoneTime(t, l);
           (qt("MARATHONS", 67, 5, "#fff", 10),
             qt(Wi(t * e), 67, 20, "#ffd166", 24));
           let o = 9;
@@ -27994,14 +27996,22 @@ void main() {
               o.start(t0));
           },
           sfx = {
-            whoosh: (t, k) => noise(sfxBus, t, 0.6, 0.5, 400),
-            tick: (t, k) =>
-              tone(sfxBus, "square", note(72 + (k % 8) * 2), t, 0.08, 0.15),
+            footstep: (t, k) => {
+              (tone(sfxBus, "triangle", k % 2 ? 78 : 88, t, 0.1, 0.08, 58),
+                noise(sfxBus, t, 0.07, 0.035, 120));
+            },
             pin: (t, k) => {
               (tone(sfxBus, "square", note(76), t, 0.07, 0.18),
                 tone(sfxBus, "square", note(83), t + 0.06, 0.12, 0.18));
             },
-            blip: (t, k) => tone(sfxBus, "square", 880, t, 0.1, 0.2, 440),
+            milestone: (t, k) => {
+              (tone(sfxBus, "triangle", note(72), t, 0.18, 0.12),
+                tone(sfxBus, "triangle", note(79), t + 0.09, 0.22, 0.1));
+            },
+            summit: (t, k) => {
+              (tone(sfxBus, "sine", note(67), t, 0.3, 0.1),
+                tone(sfxBus, "sine", note(74), t + 0.12, 0.35, 0.09));
+            },
             fanfare: (t, k) => {
               [67, 72, 76, 79, 84].forEach((m, i) =>
                 tone(sfxBus, "square", note(m), t + i * 0.12, 0.35, 0.18),
@@ -28010,21 +28020,33 @@ void main() {
                 tone(sfxBus, "triangle", note(m), t + 0.6, 1.6, 0.25),
               );
             },
+            finish: (t, k) =>
+              [72, 76, 79, 84].forEach((m, i) =>
+                tone(sfxBus, "triangle", note(m), t + i * 0.1, 0.45, 0.14),
+              ),
           };
-        (() => {
-          let a = (t, n, fn) => {
-              for (let i = 0; i < n; i++) evs.push([t + i * fn[0], fn[1], i]);
-            },
-            st = [0, 12, 25, 35, 45, 61];
-          st.forEach((t) => evs.push([t, "whoosh", 0]));
-          a(0.6, 14, [0.3, "tick"]);
-          a(12.6, 16, [0.3, "tick"]);
-          a(25.6, 16, [0.3, "tick"]);
-          a(35.6, 28, [0.25, "tick"]);
-          evs.push([53.5, "fanfare", 0], [61.5, "blip", 0], [62, "blip", 0]);
-          evs.push([62.5, "blip", 0], [66, "fanfare", 0]);
+        function scheduleSoundEvents() {
+          evs = [];
+          for (let i = 0; i < 20; i++)
+            evs.push([nl[1] + 0.2 + i * 0.5, "footstep", i]);
+          let marathonCount = La / 42.195,
+            marathonTotal = Math.floor(marathonCount),
+            marathonInterval = Math.max(1, Math.ceil(marathonTotal / 6));
+          for (let i = 0; i < marathonTotal; i++)
+            if ((i + 1) % marathonInterval === 0 || i === marathonTotal - 1)
+              evs.push([
+                nl[2] + milestoneTime(marathonCount, i),
+                "milestone",
+                i,
+              ]);
+          let summitCount = Math.floor(wa / 8848),
+            summitInterval = Math.max(1, Math.ceil(summitCount / 5));
+          for (let i = 0; i < summitCount; i++)
+            if ((i + 1) % summitInterval === 0 || i === summitCount - 1)
+              evs.push([nl[3] + milestoneTime(wa / 8848, i), "summit", i]);
+          evs.push([nl[4] + 8.5, "fanfare", 0], [nl[5] + 0.5, "finish", 0]);
           evs.sort((x, y) => x[0] - y[0]);
-        })();
+        }
         function startAudio() {
           AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
           AC.resume();
@@ -28042,6 +28064,7 @@ void main() {
           musicBus = AC.createGain();
           musicBus.gain.value = 0.5;
           musicBus.connect(muteBus);
+          scheduleSoundEvents();
           lastT = -1;
           let t0 = AC.currentTime + 0.1,
             beat = 60 / 96,
